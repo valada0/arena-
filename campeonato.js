@@ -767,6 +767,10 @@ function criarFaseDupla(participantes, nome, tipo) {
 function criarChaveDupla(participantes) {
   return [criarFaseDupla(participantes, "Chave dos vencedores — rodada 1", "dupla-superior")];
 }
+function calcularQuantidadeGrupos(totalParticipantes) {
+  if (totalParticipantes < 4) return 1;
+  return Math.ceil(totalParticipantes / 3);
+}
 function prepararCampeonato() {
   if (!campeonato || campeonato.participantes.length < 2) return;
   if (!Array.isArray(campeonato.fases)) campeonato.fases = [];
@@ -784,7 +788,7 @@ function prepararCampeonato() {
     campeonato.fases.push(...criarChaveDupla(campeonato.participantes));
   } else {
     const participantes = embaralhar(campeonato.participantes);
-    const quantidadeGrupos = participantes.length >= 8 ? 4 : 2;
+    const quantidadeGrupos = calcularQuantidadeGrupos(participantes.length);
     const grupos = Array.from({ length: quantidadeGrupos }, () => []);
     participantes.forEach((p, i) => grupos[i % quantidadeGrupos].push(p));
     campeonato.fases.push({
