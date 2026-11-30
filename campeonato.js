@@ -48,6 +48,30 @@ function salvarDados() {
     return false;
   });
 }
+function campeonatoEstaAoVivo() {
+  if (!campeonato) return false;
+  if (typeof campeonato.aoVivo === "boolean") return campeonato.aoVivo;
+  if (campeonato.inscricoesAbertas) return false;
+  const jogos = todosJogosCampeonato();
+  if (!jogos.length) return false;
+  return Array.isArray(campeonato.fases) && campeonato.fases.length > 0 &&
+    !jogos.every(jogoConcluido);
+}
+async function alternarAoVivo() {
+  if (!campeonato || !exigirOrganizador()) return;
+  const novoEstado = !campeonatoEstaAoVivo();
+  const confirmar = confirm(novoEstado
+    ? "Colocar este campeonato ao vivo sem alterar as inscrições?"
+    : "Remover o status ao vivo deste campeonato sem alterar as inscrições?");
+  if (!confirmar) return;
+  campeonato.aoVivo = novoEstado;
+  const salvo = await salvarDados();
+  if (!salvo) {
+    campeonato.aoVivo = !novoEstado;
+    return;
+  }
+  renderizar();
+}
 function atualizarStatusInterclasse(mensagem, estado = "") {
   const status = document.getElementById("statusInterclasse");
   if (!status) return;
@@ -1492,6 +1516,9 @@ function renderizar() {
   document.getElementById("iniciarCampeonato").hidden =
     !ehOrganizador() || !campeonato.inscricoesAbertas;
   document.getElementById("editarCampeonato").hidden = !ehOrganizador();
+  const botaoAoVivo = document.getElementById("alternarAoVivo");
+  botaoAoVivo.hidden = !ehOrganizador();
+  botaoAoVivo.textContent = campeonatoEstaAoVivo() ? "Remover ao vivo" : "Colocar ao vivo";
   document.getElementById("voltarRodada").hidden = !ehOrganizador();
   document.getElementById("desfazerCampeonato").hidden = !ehOrganizador();
   document.getElementById("conteudoInscricoes").closest(".painel-inscricoes").hidden = false;
@@ -1539,6 +1566,7 @@ document.getElementById("desistenciaA").addEventListener("click", () => registra
 document.getElementById("desistenciaB").addEventListener("click", () => registrarDesistencia("B"));
 document.getElementById("desfazerCampeonato").addEventListener("click", desfazerCampeonato);
 document.getElementById("iniciarCampeonato").addEventListener("click", () => void iniciarCampeonato());
+document.getElementById("alternarAoVivo").addEventListener("click", () => void alternarAoVivo());
 document.getElementById("editarCampeonato").addEventListener("click", abrirEdicaoCampeonato);
 document.getElementById("sortearGrupos").addEventListener("click", sortearGrupos);
 document.getElementById("sortearMata").addEventListener("click", sortearMataMata);

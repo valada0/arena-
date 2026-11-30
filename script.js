@@ -35,7 +35,9 @@ function jogoConcluidoNaHome(jogo) {
     placarA >= 0 && placarB >= 0;
 }
 function campeonatoAoVivo(campeonato) {
-  if (!campeonato || campeonato.inscricoesAbertas) return false;
+  if (!campeonato) return false;
+  if (typeof campeonato.aoVivo === "boolean") return campeonato.aoVivo;
+  if (campeonato.inscricoesAbertas) return false;
   const jogos = todosJogosDoCampeonato(campeonato);
   if (!jogos.length || campeonatoConcluido(campeonato)) return false;
   return Array.isArray(campeonato.fases) && campeonato.fases.length > 0;
