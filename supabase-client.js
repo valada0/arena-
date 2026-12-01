@@ -3,6 +3,10 @@
   const PUBLISHABLE_KEY = "sb_publishable_SkhHXsXvyjPSFowFtmZ-6w_pJVw_hiS";
   const LEGACY_KEY = "meu-campeonato-v1";
   const THEME_KEY = "arena-theme";
+  if (!window.supabase) {
+    document.documentElement.dataset.supabaseError = "sdk";
+    console.error("O SDK do Supabase não foi carregado.");
+  }
   const client = window.supabase.createClient(PROJECT_URL, PUBLISHABLE_KEY);
   const authEvents = new EventTarget();
   let currentUser = null;
@@ -11,6 +15,8 @@
   let championships = [];
   let readyResolve;
   let initialized = false;
+  let ultimaSincronizacaoKey = "";
+  let sincronizacaoEmExecucao = false;
   const ready = new Promise((resolve) => { readyResolve = resolve; });
 
   try {
@@ -131,22 +137,21 @@
 
   async function carregarCampeonatos() {
     isAdmin = false;
-    if (currentUser) {
-      const { data: admin, error: adminError } = await client
-        .from("site_admins")
-        .select("user_id")
-        .eq("user_id", currentUser.id)
-        .maybeSingle();
-      if (adminError) throw adminError;
-      isAdmin = Boolean(admin);
-    }
-
-    const { data, error } = await client
+    const consultaAdmin = currentUser
+      ? client.from("site_admins").select("user_id").eq("user_id", currentUser.id).maybeSingle()
+      : Promise.resolve({ data: null, error: null });
+    const consultaCampeonatos = client
       .from("championships")
       .select("id,user_id,data")
       .order("updated_at", { ascending: false });
-    if (error) throw error;
-    championships = (data || []).map((row) => ({
+    const [resultadoAdmin, resultadoCampeonatos] = await Promise.all([
+      consultaAdmin,
+      consultaCampeonatos
+    ]);
+    if (resultadoAdmin.error) throw resultadoAdmin.error;
+    if (resultadoCampeonatos.error) throw resultadoCampeonatos.error;
+    isAdmin = Boolean(resultadoAdmin.data);
+    championships = (resultadoCampeonatos.data || []).map((row) => ({
       ...row.data,
       ownerId: row.user_id
     }));
@@ -194,6 +199,10 @@
   }
 
   async function sincronizarSessao(session) {
+    const chave = session && session.user ? session.user.id : "anonimo";
+    if (sincronizacaoEmExecucao || chave === ultimaSincronizacaoKey) return;
+    ultimaSincronizacaoKey = chave;
+    sincronizacaoEmExecucao = true;
     currentUser = session && session.user ? session.user : null;
     atualizarInterfaceAuth();
     try {
@@ -211,6 +220,8 @@
         readyResolve();
       }
       mostrarErro(error);
+    } finally {
+      sincronizacaoEmExecucao = false;
     }
   }
 
@@ -314,6 +325,32 @@
     const { error } = await client.from("championship_registrations")
       .delete().eq("id", String(registrationId));
     if (error) throw error;
+  }
+
+  async function enviarPalpite(championshipId, gameId, prediction) {
+    if (!currentUser) throw new Error("Entre na sua conta para enviar palpites.");
+    const { error } = await client.rpc("palpite_submit_prediction", {
+      p_championship_id: String(championshipId),
+      p_game_id: String(gameId),
+      p_prediction: prediction
+    });
+    if (error) throw error;
+  }
+
+  async function listarMeusPalpites() {
+    if (!currentUser) return [];
+    const { data, error } = await client
+      .from("palpite_predictions")
+      .select("championship_id,game_id,prediction")
+      .eq("user_id", currentUser.id);
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function listarRankingPalpite() {
+    const { data, error } = await client.rpc("palpite_leaderboard");
+    if (error) throw error;
+    return data || [];
   }
 
   authContainer.querySelector("#abrirAuth").addEventListener("click", () => {
@@ -423,6 +460,9 @@
     listRegistrations: listarInscricoes,
     register: inscrever,
     removeRegistration: removerInscricao,
+    submitPalpitePrediction: enviarPalpite,
+    listMyPalpitePredictions: listarMeusPalpites,
+    listPalpiteLeaderboard: listarRankingPalpite,
     openAuth() {
       modalAuth.querySelector("#mensagemAuth").textContent = "";
       modalAuth.showModal();
